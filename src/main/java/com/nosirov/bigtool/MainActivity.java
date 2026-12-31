@@ -163,6 +163,7 @@ public class MainActivity extends Activity {
     private Uri pendingBigSourceUri;
     private List<PendingItem> pendingExtractAll;
     private boolean pageReady = false;
+    private android.webkit.ValueCallback<Uri[]> fileCb;
     private boolean pendingIsBackup = false;
 
     /** Picks the string matching the language chosen in the UI (English or Arabic). */
@@ -199,6 +200,13 @@ public class MainActivity extends Activity {
         ws.setAllowFileAccess(true);
         webView.addJavascriptInterface(new Bridge(), "Android");
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView w, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                startActivityForResult(params.createIntent(), 9100);
+                return true;
+            }
             @Override
             public boolean onJsAlert(WebView view, String url, String message, final JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
@@ -739,6 +747,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == 9100) {
+            if (fileCb != null) fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            fileCb = null;
+            return;
+        }
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null) {
             if (requestCode == REQ_CREATE_BIG) { pendingBigSourceUri=null; pendingBigManifest=null; pendingIsBackup=false; }

@@ -97,11 +97,45 @@ function show(i){const e=entries[i],x=ext(e.name),m=view(e.name);
       t+=o.toString(16).padStart(6,'0')+'  '+r.map(b=>b.toString(16).padStart(2,'0')).join(' ').padEnd(24)+' '+r.map(b=>b>31&&b<127?String.fromCharCode(b):'.').join('')+'\n'}
     m.appendChild(document.createElement('pre')).textContent=t;
   }catch(err){m.textContent=err.message}}
+window.gmeOpen=view;window.gmeLoad=load;
 const oldText=window.openText;window.openText=function(i,ro){return TXT.includes(ext(entries[i].name))?oldText(i,ro):show(i)};
+/* BIG health check */
+function problem(x,d){
+  const v=new DataView(d.buffer,d.byteOffset,d.byteLength),head=n=>String.fromCharCode(...d.subarray(0,n));
+  const short=_t('truncated data','البيانات ناقصة'),bad=_t('wrong header','ترويسة غير صحيحة');
+  if(!d.length)return _t('empty file','ملف فارغ');
+  if(x==='.dds'){if(d.length<128||head(4)!=='DDS ')return bad;
+    const f=String.fromCharCode(...d.subarray(84,88));
+    if(/DXT[135]/.test(f)&&d.length<128+Math.ceil(v.getUint32(16,true)/4)*Math.ceil(v.getUint32(12,true)/4)*(f==='DXT1'?8:16))return short}
+  if(x==='.tga'){if(d.length<18||![1,2,3,9,10,11].includes(d[2]))return bad;
+    const b=(d[16]+7)>>3,n=v.getUint16(12,true)*v.getUint16(14,true);let p=18+d[0]+(d[1]?v.getUint16(5,true)*((d[7]+7)>>3):0);
+    if(d[2]<9)p+=n*b;else for(let k=0;k<n;){if(p>=d.length)return short;const c=d[p++],l=(c&127)+1;p+=c&128?b:l*b;k+=l}
+    if(p>d.length)return short}
+  if(x==='.wav'&&head(4)!=='RIFF')return bad;
+  if(x==='.bmp'&&head(2)!=='BM')return bad;
+  if(x==='.w3d'){const walk=(p,end)=>{while(p<end){if(p+8>end)return false;const raw=v.getUint32(p+4,true),e=p+8+(raw&0x7fffffff);
+      if(e>end||(raw>>>31&&!walk(p+8,e)))return false;p=e}return true};if(!walk(0,d.length))return short}
+  if(x==='.csf')parseCSF(d);
+  if(['.ini','.str','.txt','.wnd'].includes(x)&&d.includes(0)&&!(d[0]===255&&d[1]===254))return _t('binary bytes in a text file','رموز غير نصية داخل ملف نصي');
+  return ''}
+window.gmeCheck=function(){
+  const m=view(_t('Archive check','فحص الأرشيف')),info=m.appendChild(document.createElement('p')),seen=new Set();let i=0,bad=0,total=0;
+  const report=(name,why)=>{bad++;m.appendChild(document.createElement('button')).textContent='⚠️ '+name+'\n'+why};
+  (function step(){
+    if(!m.isConnected)return;
+    const end=Date.now()+80;
+    for(;i<entries.length&&Date.now()<end;i++){const name=entries[i].name;if(name.endsWith('/.folder'))continue;total++;
+      const key=name.toLowerCase().replace(/\//g,'\\');if(seen.has(key))report(name,_t('duplicate name','اسم مكرر'));seen.add(key);
+      try{const why=problem(ext(name),load(i));if(why)report(name,why)}catch(e){report(name,_t('could not be read: ','تعذّرت قراءته: ')+e.message)}}
+    info.textContent=_t('Checked: ','تم فحص: ')+total+' • '+_t('Problems: ','المشاكل: ')+bad+(i<entries.length?' …':bad?'':' ✅');
+    if(i<entries.length)setTimeout(step,0);
+  })();
+};
 /* header, bottom tabs, about */
 const top_=document.querySelector('.classicTop');
 top_.id='gmeTop';top_.innerHTML='<i>★</i><div><b>Generals Mod Editor</b><small>BIG · CSF · INI · W3D</small></div><button>🔎</button>';
 top_.querySelector('button').onclick=()=>gmeSearch();
+const chk=top_.appendChild(document.createElement('button'));chk.textContent='🩺';chk.onclick=()=>gmeCheck();
 const nav=document.createElement('nav');nav.id='gmeNav';document.querySelector('.app').appendChild(nav);
 function about(){const m=view(_t('About','حول'));m.innerHTML='<h2>★ Generals Mod Editor 5.0</h2><p></p><p></p>';
   const p=m.querySelectorAll('p');p[0].textContent=_t('Edit Generals mods: BIG archives, CSF/STR texts, INI files; view TGA, DDS and W3D.','تعديل مودات Generals: أرشيفات BIG ونصوص CSF/STR وملفات INI، مع عرض TGA وDDS وW3D.');
